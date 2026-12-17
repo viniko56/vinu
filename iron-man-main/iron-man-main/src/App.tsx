@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Bot, Check, X } from 'lucide-react';
 import { ArcReactorCanvas } from './components/ArcReactorCanvas';
 import { CombatCapabilities } from './components/CombatCapabilities';
 import { CommunicationsHub } from './components/CommunicationsHub';
@@ -9,12 +9,26 @@ import { HeroHudSection } from './components/HeroHudSection';
 import { JarvisTerminal } from './components/JarvisTerminal';
 import { TopTelemetryBar } from './components/TopTelemetryBar';
 import { AvengersAssembly } from './components/AvengersAssembly';
-import { OrbitSkillNode, ProtocolProject } from './data/portfolioData';
+import { BootScreen, WelcomeBanner } from './components/WelcomeExperience';
+import { generateResumeText, OrbitSkillNode, ProtocolProject } from './data/portfolioData';
 import { hudAudio } from './utils/hudAudio';
 import { getNextSuitMode, getSuitTheme, SuitMode } from './utils/suitTheme';
 
+const JarvisAssistant = lazy(() => import('./components/JarvisAssistant'));
+
+function pushPortfolioEvent(event: string, parameters: Record<string, string | number | boolean> = {}) {
+  const analyticsWindow = window as typeof window & {
+    dataLayer?: Array<Record<string, string | number | boolean>>;
+  };
+  analyticsWindow.dataLayer = analyticsWindow.dataLayer || [];
+  analyticsWindow.dataLayer.push({ event, ...parameters });
+}
+
 export default function App() {
-  const [suitMode, setSuitMode] = useState<SuitMode>('iron-spider');
+  const [suitMode, setSuitMode] = useState<SuitMode>(() => {
+    const saved = window.localStorage.getItem('vinil-suit-mode');
+    return saved === 'mark-lxxxv' ? 'mark-lxxxv' : 'iron-spider';
+  });
   const [activePage, setActivePage] = useState(() => {
     const pathnamePage = window.location.pathname.replace(/^\/+|\/+$/g, '');
     const hashPage = window.location.hash.replace('#/', '').replace('#', '');
@@ -27,11 +41,16 @@ export default function App() {
   });
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
-      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const saved = window.localStorage.getItem('vinil-reduced-motion');
+      return saved !== null
+        ? saved === 'true'
+        : window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
     return false;
   });
-  const [audioMuted, setAudioMuted] = useState<boolean>(false);
+  const [audioMuted, setAudioMuted] = useState<boolean>(
+    () => window.localStorage.getItem('vinil-audio-muted') === 'true'
+  );
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const toastIdRef = useRef(0);
 
@@ -48,6 +67,15 @@ export default function App() {
     text: string;
     nonce: number;
   } | null>(null);
+  const [bootVisible, setBootVisible] = useState<boolean>(() => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return !reducedMotion && !window.sessionStorage.getItem('vinil-boot-seen');
+  });
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [assistantMounted, setAssistantMounted] = useState(false);
+  const [assistantVisibility, setAssistantVisibility] = useState<'open' | 'minimized' | 'closed'>('closed');
+  const assistantLauncherRef = useRef<HTMLButtonElement>(null);
 
   const notify = useCallback((message: string) => {
     setToast({ id: ++toastIdRef.current, message });
@@ -61,10 +89,12 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-suit-mode', suitMode);
+    window.localStorage.setItem('vinil-suit-mode', suitMode);
   }, [suitMode]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-reduced-motion', String(reducedMotion));
+    window.localStorage.setItem('vinil-reduced-motion', String(reducedMotion));
   }, [reducedMotion]);
 
   useEffect(() => {
@@ -90,7 +120,27 @@ export default function App() {
 
   useEffect(() => {
     hudAudio.setMuted(audioMuted);
+    window.localStorage.setItem('vinil-audio-muted', String(audioMuted));
   }, [audioMuted]);
+
+  useEffect(() => {
+    if (!bootVisible) return;
+    const bootTimer = window.setTimeout(() => {
+      setBootVisible(false);
+      window.sessionStorage.setItem('vinil-boot-seen', 'true');
+    }, 1800);
+    return () => window.clearTimeout(bootTimer);
+  }, [bootVisible]);
+
+  useEffect(() => {
+    if (bootVisible) return;
+    if (window.sessionStorage.getItem('vinil-welcome-dismissed') === 'true') return;
+    const welcomeTimer = window.setTimeout(() => {
+      setWelcomeOpen(true);
+      pushPortfolioEvent('popup_view');
+    }, 900);
+    return () => window.clearTimeout(welcomeTimer);
+  }, [bootVisible]);
 
   useEffect(() => {
     const unlockAudio = () => hudAudio.unlock();
@@ -132,10 +182,49 @@ export default function App() {
   useEffect(() => {
     const onScroll = () => {
       setScrolledPastHero(window.scrollY > 420);
+      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = scrollable > 0
+        ? Math.min(100, Math.round((window.scrollY / scrollable) * 100))
+        : 0;
+      setScrollProgress(progress);
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (scrollProgress < 25) return;
+    const thresholds = [25, 50, 75, 100];
+    thresholds.forEach((threshold) => {
+      if (scrollProgress >= threshold) {
+        const key = `vinil-scroll-${threshold}`;
+        if (!window.sessionStorage.getItem(key)) {
+          window.sessionStorage.setItem(key, 'true');
+          pushPortfolioEvent('scroll_depth', { percent: threshold });
+        }
+      }
+    });
+  }, [scrollProgress]);
+
+  useEffect(() => {
+    const sequence = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+    let position = 0;
+    const handleKonamiKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === sequence[position].toLowerCase()) {
+        position += 1;
+        if (position === sequence.length) {
+          position = 0;
+          pushPortfolioEvent('easter_egg_triggered');
+          document.body.classList.add('web-swing-easter-egg');
+          window.setTimeout(() => document.body.classList.remove('web-swing-easter-egg'), 900);
+        }
+      } else {
+        position = 0;
+      }
+    };
+    window.addEventListener('keydown', handleKonamiKey);
+    return () => window.removeEventListener('keydown', handleKonamiKey);
   }, []);
 
   const triggerReactorSurge = useCallback(
@@ -158,6 +247,7 @@ export default function App() {
     (pageId: string) => {
       const validPages = ['hero', 'terminal', 'protocols', 'skills', 'experience', 'contact'];
       const nextPage = validPages.includes(pageId) ? pageId : 'hero';
+      pushPortfolioEvent('nav_click', { section: nextPage });
       const biasBySection: Record<string, { x: number; y: number }> = {
         hero: { x: -0.5, y: 0.45 },
         terminal: { x: -0.4, y: -0.15 },
@@ -181,6 +271,7 @@ export default function App() {
     const nextMode = getNextSuitMode(suitMode);
     setSuitMode(nextMode);
     hudAudio.play('suit-switch');
+    pushPortfolioEvent('theme_toggle', { theme: nextMode });
     triggerReactorSurge(1.38, { x: 0.45, y: 0.4 });
     notify(`${getSuitTheme(nextMode).label} mode activated.`);
   }, [notify, suitMode, triggerReactorSurge]);
@@ -188,12 +279,14 @@ export default function App() {
   const handleToggleReducedMotion = useCallback(() => {
     const nextReducedMotion = !reducedMotion;
     setReducedMotion(nextReducedMotion);
+    pushPortfolioEvent('theme_toggle', { reduced_motion: nextReducedMotion });
     notify(nextReducedMotion ? 'Reduced motion enabled.' : '3D motion restored.');
   }, [notify, reducedMotion]);
 
   const handleToggleAudioMuted = useCallback(() => {
     const nextMuted = !audioMuted;
     setAudioMuted(nextMuted);
+    pushPortfolioEvent('assistant_voice_toggle', { enabled: !nextMuted });
     notify(nextMuted ? 'UI sound effects muted.' : 'UI sound effects enabled.');
   }, [audioMuted, notify]);
 
@@ -237,6 +330,40 @@ export default function App() {
     [navigateToPage, triggerReactorSurge]
   );
 
+  const dismissWelcome = useCallback(() => {
+    setWelcomeOpen(false);
+    window.sessionStorage.setItem('vinil-welcome-dismissed', 'true');
+    pushPortfolioEvent('popup_cta_click', { action: 'dismiss' });
+  }, []);
+
+  const downloadResume = useCallback(() => {
+    const blob = new Blob([generateResumeText()], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Vinil_Nagaraj_Resume.txt';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    pushPortfolioEvent('resume_download', { format: 'txt' });
+  }, []);
+
+  const handleAssistantLauncher = () => {
+    if (assistantVisibility === 'open') {
+      setAssistantVisibility('closed');
+      return;
+    }
+    setAssistantMounted(true);
+    setAssistantVisibility('open');
+    pushPortfolioEvent('assistant_open');
+  };
+
+  const closeAssistant = () => {
+    setAssistantVisibility('closed');
+    window.requestAnimationFrame(() => assistantLauncherRef.current?.focus());
+  };
+
   return (
     <div
       data-suit-mode={suitMode}
@@ -253,6 +380,41 @@ export default function App() {
       >
         Skip to main content
       </a>
+
+      <div
+        className="portfolio-scroll-progress"
+        style={{ width: `${scrollProgress}%` }}
+        aria-hidden="true"
+      />
+
+      {bootVisible && (
+        <BootScreen
+          onSkip={() => {
+            setBootVisible(false);
+            window.sessionStorage.setItem('vinil-boot-seen', 'true');
+          }}
+        />
+      )}
+
+      {welcomeOpen && (
+        <WelcomeBanner
+          onClose={dismissWelcome}
+          onExplore={() => {
+            pushPortfolioEvent('popup_cta_click', { action: 'explore_portfolio' });
+            dismissWelcome();
+            navigateToPage('protocols');
+          }}
+          onTalk={() => {
+            pushPortfolioEvent('popup_cta_click', { action: 'talk_to_vini' });
+            dismissWelcome();
+            navigateToPage('terminal');
+          }}
+          onDownloadResume={() => {
+            pushPortfolioEvent('popup_cta_click', { action: 'download_resume' });
+            downloadResume();
+          }}
+        />
+      )}
 
       {/* Fixed 3D Iron Man Arc Reactor + Articulated Iron Spider Waldoes */}
       <div
@@ -277,6 +439,35 @@ export default function App() {
 
       {/* Clean 3-Zone Top Bar */}
       <TopTelemetryBar suitMode={suitMode} activePage={activePage} onNavigate={navigateToPage} />
+
+      <button
+        ref={assistantLauncherRef}
+        type="button"
+        onClick={handleAssistantLauncher}
+        className="fixed bottom-5 right-5 z-[74] grid h-14 w-14 place-items-center rounded-full border-2 text-white shadow-xl transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-4"
+        style={{
+          borderColor: 'var(--suit-accent)',
+          backgroundColor: 'var(--suit-surface-elevated)',
+          boxShadow: '0 0 24px var(--suit-glow), inset 0 0 12px var(--suit-glow-soft)',
+        }}
+        aria-label={assistantVisibility === 'open' ? 'Close V.I.N.I. assistant' : assistantVisibility === 'minimized' ? 'Restore V.I.N.I. assistant' : 'Open V.I.N.I. assistant'}
+        aria-expanded={assistantVisibility !== 'closed'}
+        aria-controls="jarvis-panel"
+      >
+        <Bot className="h-6 w-6" style={{ color: 'var(--suit-accent)' }} aria-hidden="true" />
+      </button>
+
+      {assistantMounted && (
+        <Suspense fallback={null}>
+          <JarvisAssistant
+            visibility={assistantVisibility}
+            onClose={closeAssistant}
+            onMinimize={() => setAssistantVisibility('minimized')}
+            onRestore={() => setAssistantVisibility('open')}
+            onNavigate={navigateToPage}
+          />
+        </Suspense>
+      )}
 
       <main id="main-content" ref={mainContentRef} tabIndex={-1}>
         {activePage === 'hero' && (

@@ -8,6 +8,11 @@
   status = 200
 
 [[redirects]]
+  from = "/api/jarvis-assistant"
+  to = "/.netlify/functions/jarvis-assistant"
+  status = 200
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

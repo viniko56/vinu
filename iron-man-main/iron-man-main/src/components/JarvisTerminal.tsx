@@ -1,5 +1,5 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { ArrowRight, ChevronRight, Cpu, Search, Send } from 'lucide-react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronRight, Cpu, Search, Send, Volume2, VolumeX } from 'lucide-react';
 import { hudAudio } from '../utils/hudAudio';
 import {
   JarvisQueryResult,
@@ -34,6 +34,10 @@ export function JarvisTerminal({
   const [promptFilter, setPromptFilter] = useState('');
   const [lastHandledNonce, setLastHandledNonce] = useState<number>(0);
   const [activePromptLabel, setActivePromptLabel] = useState<string>('Tell me about Vinil');
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [karenVoice, setKarenVoice] = useState<SpeechSynthesisVoice | null>(null);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const lastSpokenEntryId = useRef('init-1');
   const [entries, setEntries] = useState<TerminalEntry[]>([
     {
       id: 'init-1',
@@ -42,6 +46,54 @@ export function JarvisTerminal({
       timestamp: '00:00:01',
     },
   ]);
+
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) {
+      setVoiceNotice('Speech synthesis is not supported in this browser.');
+      return;
+    }
+
+    const findKarenVoice = () => {
+      const voice = window.speechSynthesis
+        .getVoices()
+        .find((candidate) => candidate.name.toLowerCase().includes('karen'));
+      setKarenVoice(voice ?? null);
+    };
+
+    findKarenVoice();
+    window.speechSynthesis.addEventListener('voiceschanged', findKarenVoice);
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', findKarenVoice);
+  }, []);
+
+  useEffect(() => {
+    const latest = entries[entries.length - 1];
+    if (!voiceEnabled || !latest || latest.id === lastSpokenEntryId.current) return;
+    lastSpokenEntryId.current = latest.id;
+    const utterance = new SpeechSynthesisUtterance(latest.response.answer);
+    utterance.voice = karenVoice;
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    window.speechSynthesis.speak(utterance);
+  }, [entries, karenVoice, voiceEnabled]);
+
+  const toggleKarenVoice = () => {
+    if (voiceEnabled) {
+      window.speechSynthesis.cancel();
+      setVoiceEnabled(false);
+      setVoiceNotice(null);
+      return;
+    }
+    const availableVoice = window.speechSynthesis
+      .getVoices()
+      .find((candidate) => candidate.name.toLowerCase().includes('karen'));
+    if (!availableVoice) {
+      setVoiceNotice('The Karen voice is not installed in this browser or operating system.');
+      return;
+    }
+    setKarenVoice(availableVoice);
+    setVoiceNotice(`Voice enabled: ${availableVoice.name}`);
+    setVoiceEnabled(true);
+  };
 
   const executeQuery = useCallback(async (promptText: string) => {
     const trimmed = promptText.trim();
@@ -82,15 +134,94 @@ export function JarvisTerminal({
       ]);
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 60000);
 
     try {
-      const response = await fetch('/api/ask-agent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: trimmed, history }),
-        signal: controller.signal,
-      });
+      let response: Response;
+      try {
+        const modelsResponse = await fetch('/jarvis-api/v1/models', {
+          signal: controller.signal,
+        });
+        if (!modelsResponse.ok) throw new Error('OpenJarvis is unavailable.');
+        const modelsPayload: unknown = await modelsResponse.json();
+        const modelItems =
+          typeof modelsPayload === 'object' &&
+          modelsPayload !== null &&
+          'data' in modelsPayload &&
+          Array.isArray(modelsPayload.data)
+            ? modelsPayload.data
+            : [];
+        const firstModel = modelItems[0];
+        const model =
+          typeof firstModel === 'object' &&
+          firstModel !== null &&
+          'id' in firstModel &&
+          typeof firstModel.id === 'string'
+            ? firstModel.id
+            : null;
+        if (!model) throw new Error('OpenJarvis has no available model.');
+
+        const openJarvisResponse = await fetch('/jarvis-api/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model,
+            messages: [
+              ...history.map((turn) => ({
+                role: turn.role === 'model' ? 'assistant' : 'user',
+                content: turn.text,
+              })),
+              { role: 'user', content: trimmed },
+            ],
+            stream: false,
+            max_tokens: 800,
+          }),
+          signal: controller.signal,
+        });
+        if (!openJarvisResponse.ok) throw new Error('OpenJarvis could not answer this question.');
+        const openJarvisPayload: unknown = await openJarvisResponse.json();
+        const choices =
+          typeof openJarvisPayload === 'object' &&
+          openJarvisPayload !== null &&
+          'choices' in openJarvisPayload &&
+          Array.isArray(openJarvisPayload.choices) &&
+          openJarvisPayload.choices.length > 0
+            ? openJarvisPayload.choices
+            : [];
+        const firstChoice = choices[0];
+        const message =
+          typeof firstChoice === 'object' &&
+          firstChoice !== null &&
+          'message' in firstChoice &&
+          typeof firstChoice.message === 'object' &&
+          firstChoice.message !== null &&
+          'content' in firstChoice.message
+            ? firstChoice.message
+            : null;
+        const answer =
+          message && typeof message.content === 'string' ? message.content.trim() : '';
+        if (!answer) throw new Error('OpenJarvis returned an empty answer.');
+        const result: JarvisQueryResult = {
+          intentId: 'openjarvis-local',
+          headline: 'OPENJARVIS // LOCAL RESPONSE',
+          answer,
+          highlights: [],
+          sources: [],
+          suggestedFollowUps: [],
+          reactorIntensity: 1.0,
+        };
+        appendResponse(trimmed, result);
+        onReactorSurge(result.reactorIntensity);
+        window.setTimeout(() => hudAudio.play('terminal-response'), 95);
+        return;
+      } catch {
+        response = await fetch('/api/ask-agent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: trimmed, history }),
+          signal: controller.signal,
+        });
+      }
       let payload: unknown;
       try {
         payload = await response.json();
@@ -180,16 +311,34 @@ export function JarvisTerminal({
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-mono-hud text-xs font-medium tracking-wide" style={{ color: 'var(--suit-secondary)' }}>
-            Spider-inspired Global Knowledge Assistant
+            Local-first OpenJarvis assistant with portfolio fallback
           </p>
           <h2 className="mt-1 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            Web-Sense AI Agent
+            V.I.N.I. // OpenJarvis
           </h2>
         </div>
-        <div className="font-mono-hud text-xs text-slate-400">
-          Responses logged: <span className="text-white font-semibold">{entries.length}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={toggleKarenVoice}
+            disabled={!('speechSynthesis' in window)}
+            aria-pressed={voiceEnabled}
+            className="inline-flex min-h-11 items-center gap-2 border px-3 py-2 text-xs font-mono-hud text-slate-200 transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
+            style={{ borderColor: voiceEnabled ? 'var(--suit-primary)' : 'var(--suit-border)' }}
+          >
+            {voiceEnabled ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {voiceEnabled ? 'Mute Karen voice' : 'Enable Karen voice'}
+          </button>
+          <div className="font-mono-hud text-xs text-slate-400">
+            Responses logged: <span className="text-white font-semibold">{entries.length}</span>
+          </div>
         </div>
       </div>
+      {voiceNotice && (
+        <p className="mb-4 font-mono-hud text-xs text-slate-300" role="status" aria-live="polite">
+          {voiceNotice}
+        </p>
+      )}
 
       <div className="mb-8 rounded-xl border p-6 sm:p-8" style={{ borderColor: 'var(--suit-border)', backgroundColor: 'var(--suit-surface)' }}>
         <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">

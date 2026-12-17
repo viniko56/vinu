@@ -114,6 +114,345 @@
   animation: hud-toast-enter 180ms ease-out both;
 }
 
+.portfolio-scroll-progress {
+  position: fixed;
+  z-index: 80;
+  top: 0;
+  left: 0;
+  height: 2px;
+  max-width: 100%;
+  background: linear-gradient(90deg, var(--suit-primary), var(--suit-accent));
+  box-shadow: 0 0 12px var(--suit-glow);
+  transition: width 80ms linear;
+}
+
+.boot-screen {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  background: radial-gradient(circle at 50% 48%, rgba(37, 99, 235, 0.14), transparent 22%), #07080f;
+  animation: boot-fade-in 240ms ease-out both;
+}
+
+.boot-core {
+  position: relative;
+  width: 160px;
+  height: 160px;
+  display: grid;
+  place-items: center;
+  perspective: 600px;
+}
+
+.boot-ring {
+  position: absolute;
+  inset: 18px;
+  border: 1px solid var(--suit-border-strong);
+  border-radius: 50%;
+  box-shadow: 0 0 24px var(--suit-glow-soft), inset 0 0 18px var(--suit-glow-soft);
+}
+
+.boot-ring-one {
+  animation: boot-ring-spin 1.8s linear infinite;
+}
+
+.boot-ring-two {
+  inset: 38px;
+  border-style: dashed;
+  animation: boot-ring-spin 1.2s linear infinite reverse;
+}
+
+.boot-core-mark {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--suit-secondary);
+  border-radius: 50%;
+  background: rgba(10, 12, 22, 0.9);
+  color: white;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+  box-shadow: 0 0 35px var(--suit-glow);
+  animation: boot-core-pulse 900ms ease-in-out infinite alternate;
+}
+
+.boot-skip {
+  min-width: 88px;
+  min-height: 44px;
+  border: 1px solid var(--suit-border);
+  border-radius: 8px;
+  background: rgba(10, 12, 22, 0.82);
+  color: white;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.welcome-backdrop {
+  position: fixed;
+  z-index: 95;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(3, 5, 12, 0.72);
+  backdrop-filter: blur(10px);
+  animation: boot-fade-in 220ms ease-out both;
+}
+
+.welcome-banner {
+  position: relative;
+  width: min(820px, 100%);
+  min-height: 390px;
+  display: grid;
+  grid-template-columns: 0.82fr 1.18fr;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--suit-border-strong);
+  border-radius: 16px;
+  background:
+    linear-gradient(135deg, rgba(230, 36, 41, 0.055), transparent 38%),
+    var(--suit-surface-elevated);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.58), 0 0 34px var(--suit-glow-soft);
+  animation: welcome-enter 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-style: preserve-3d;
+}
+
+.welcome-close {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--suit-border);
+  border-radius: 50%;
+  background: rgba(7, 8, 15, 0.72);
+  color: white;
+  cursor: pointer;
+}
+
+.welcome-visual {
+  position: relative;
+  height: 100%;
+  min-height: 390px;
+  display: grid;
+  place-items: center;
+  perspective: 700px;
+  background:
+    radial-gradient(circle, var(--suit-glow-soft), transparent 58%);
+}
+
+.welcome-orbit,
+.welcome-hex {
+  position: absolute;
+  border-radius: 50%;
+  transform-style: preserve-3d;
+}
+
+.welcome-orbit {
+  border: 1px solid var(--suit-border-strong);
+  box-shadow: 0 0 22px var(--suit-glow-soft);
+}
+
+.welcome-orbit-outer {
+  width: 260px;
+  height: 260px;
+  border-style: dashed;
+  animation: welcome-orbit-x 7s linear infinite;
+}
+
+.welcome-orbit-inner {
+  width: 210px;
+  height: 210px;
+  transform: rotateX(62deg);
+  animation: welcome-orbit-y 4.8s linear infinite reverse;
+}
+
+.welcome-hex {
+  width: 118px;
+  height: 118px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--suit-secondary);
+  background: rgba(7, 8, 15, 0.82);
+  clip-path: polygon(25% 7%, 75% 7%, 100% 50%, 75% 93%, 25% 93%, 0 50%);
+  color: white;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  font-size: 30px;
+  font-weight: 800;
+  box-shadow: 0 0 38px var(--suit-glow);
+  animation: welcome-core-float 2.4s ease-in-out infinite;
+}
+
+.welcome-particle {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--suit-accent);
+  box-shadow: 0 0 10px var(--suit-accent);
+  animation: welcome-particle 2.6s ease-in-out infinite;
+}
+
+.welcome-particle-one { left: 18%; top: 28%; }
+.welcome-particle-two { right: 18%; top: 38%; animation-delay: 0.7s; }
+.welcome-particle-three { bottom: 22%; left: 42%; animation-delay: 1.3s; }
+
+.welcome-copy {
+  padding: 42px 48px 38px 24px;
+}
+
+.welcome-copy h2 {
+  margin: 12px 0 8px;
+  color: white;
+  font-size: clamp(30px, 5vw, 44px);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.welcome-copy > p:not(.font-mono-hud) {
+  max-width: 470px;
+  margin: 0;
+  color: #cbd5e1;
+  line-height: 1.65;
+}
+
+.welcome-status {
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  border: 1px solid rgba(74, 222, 128, 0.28);
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.08);
+  padding: 6px 10px;
+  color: #86efac;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.welcome-status span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 10px #4ade80;
+}
+
+.welcome-name-field {
+  display: grid;
+  gap: 7px;
+  margin-top: 18px;
+  color: #cbd5e1;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+}
+
+.welcome-name-field input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--suit-border);
+  border-radius: 8px;
+  background: rgba(7, 8, 15, 0.72);
+  padding: 10px 12px;
+  color: white;
+  outline: none;
+}
+
+.welcome-name-field input:focus {
+  border-color: var(--suit-accent);
+  box-shadow: 0 0 0 3px var(--suit-glow-soft);
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.welcome-actions button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.welcome-primary {
+  border: 1px solid var(--suit-primary);
+  background: var(--suit-primary);
+  color: var(--suit-on-primary);
+  box-shadow: 0 8px 24px var(--suit-glow-soft);
+}
+
+.welcome-secondary {
+  border: 1px solid var(--suit-border);
+  background: rgba(7, 8, 15, 0.5);
+  color: white;
+}
+
+.web-swing-easter-egg {
+  animation: easter-web-swing 900ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes boot-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes boot-ring-spin {
+  to { transform: rotateX(68deg) rotateZ(360deg); }
+}
+
+@keyframes boot-core-pulse {
+  to { transform: scale(1.08); box-shadow: 0 0 48px var(--suit-glow); }
+}
+
+@keyframes welcome-enter {
+  from { opacity: 0; transform: translateY(18px) rotateX(7deg) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) rotateX(0) scale(1); }
+}
+
+@keyframes welcome-orbit-x {
+  to { transform: rotateX(68deg) rotateZ(360deg); }
+}
+
+@keyframes welcome-orbit-y {
+  to { transform: rotateX(62deg) rotateZ(360deg); }
+}
+
+@keyframes welcome-core-float {
+  50% { transform: translateY(-8px) rotateY(12deg); }
+}
+
+@keyframes welcome-particle {
+  50% { transform: translateY(-18px) scale(1.5); opacity: 0.45; }
+}
+
+@keyframes easter-web-swing {
+  30% { transform: translateX(-14px) rotate(-1deg); }
+  70% { transform: translateX(18px) rotate(1deg); }
+  100% { transform: translateX(0) rotate(0); }
+}
+
 @keyframes hud-toast-enter {
   from {
     opacity: 0;
@@ -128,5 +467,54 @@
 @media (prefers-reduced-motion: reduce) {
   .hud-toast {
     animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .welcome-backdrop {
+    align-items: end;
+    padding: 12px;
+  }
+
+  .welcome-banner {
+    max-height: calc(100vh - 24px);
+    min-height: 0;
+    grid-template-columns: 1fr;
+  }
+
+  .welcome-visual {
+    min-height: 150px;
+  }
+
+  .welcome-orbit-outer {
+    width: 138px;
+    height: 138px;
+  }
+
+  .welcome-orbit-inner {
+    width: 112px;
+    height: 112px;
+  }
+
+  .welcome-hex {
+    width: 76px;
+    height: 76px;
+    font-size: 20px;
+  }
+
+  .welcome-copy {
+    padding: 18px 20px 20px;
+  }
+
+  .welcome-copy h2 {
+    font-size: 30px;
+  }
+
+  .welcome-actions {
+    display: grid;
+  }
+
+  .welcome-actions button {
+    width: 100%;
   }
 }
